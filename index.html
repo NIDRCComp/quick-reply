@@ -127,6 +127,8 @@
       <button class="gbtn" onclick="selRfCase('early',this)">已開課・第 5 堂含以前<small>剩餘堂數退 50%</small></button>
       <button class="gbtn" onclick="selRfCase('injury',this)">受傷／生病<small>剩餘堂數全退</small></button>
     </div>
+    <div class="stitle">學生姓名（通知教練用）</div>
+    <input id="rf-name" placeholder="姓名" oninput="buildResult()">
     <div class="irow" style="margin-top:10px">
       <div><div class="stitle" style="margin-top:0">課程實收金額</div><input id="rf-paid" type="number" inputmode="numeric" min="0" placeholder="例如 4387" oninput="buildResult()"></div>
       <div><div class="stitle" style="margin-top:0">購買堂數</div><input id="rf-lessons" type="number" inputmode="numeric" min="1" placeholder="堂數" oninput="buildResult()"></div>
@@ -138,6 +140,7 @@
     <div class="stitle">轉帳手續費（退到非富邦帳戶才填）</div>
     <input id="rf-fee" type="number" inputmode="numeric" min="0" placeholder="沒有就空白" oninput="buildResult()">
     <div class="info-box hidden" id="rf-info" style="margin-bottom:0"></div>
+    <button class="gbtn" style="width:100%;margin-top:10px" onclick="goNotifyCoach()">📣 到「通知教練」複製給教練</button>
   </div>
   <div class="card">
     <span class="card-label">回覆內容</span>
@@ -329,7 +332,7 @@
 <!-- PAGE 3 -->
 <div class="page" id="p3">
   <h2>📣 通知教練</h2>
-  <p class="sub">從確認報名頁填完資料後自動同步</p>
+  <p class="sub">「確認報名」和「報名回覆 → 退費」填完資料後自動同步</p>
 
   <div class="card" id="p3-empty">
     <p class="empty">請先到「確認報名」頁面選擇班級並填寫學生資料</p>
@@ -349,6 +352,13 @@
     <span class="card-label">通知內容</span>
     <div class="result-box" id="n-result-box"></div>
     <button class="copy-btn" id="n-copy-btn" onclick="doCopy('n-result-box','n-copy-btn')">複製通知內容</button>
+  </div>
+
+  <div class="card hidden" id="p3-refund-card">
+    <span class="card-label">💸 退費學生（從「報名回覆 → 退費」同步）</span>
+    <div class="info-box" id="p3-rf-coach"></div>
+    <div class="result-box" id="n-rf-box"></div>
+    <button class="copy-btn" id="n-rf-copy-btn" onclick="doCopy('n-rf-box','n-rf-copy-btn')">複製通知內容</button>
   </div>
 </div>
 
@@ -697,6 +707,7 @@ function selectType(t){
     renderRfDates();
     buildResult();
   }else if(t==="insert"){
+    buildRefundNotify();
     lc.classList.remove("hidden");
     lessons=1;
     document.getElementById("fee-box").classList.add("hidden");
@@ -709,6 +720,7 @@ function selectType(t){
     }
   }else{
     lc.classList.add("hidden");
+    buildRefundNotify();
     if(cls)buildResult();
   }
 }
@@ -746,6 +758,7 @@ function resetType(){
   document.getElementById("rf-lessons").value="";
   rfDate=null;
   type=null;
+  buildRefundNotify();
 }
 
 // ── 退費回覆（依 NID 退費制度）──
@@ -771,7 +784,31 @@ function selRfDate(d,btn){
   btn.classList.add("active");
   buildResult();
 }
+function buildRefundNotify(){
+  const card=document.getElementById("p3-refund-card");
+  const needDate=rfCase==="early"||rfCase==="injury";
+  if(type!=="refund"||!rfCase||!cls||(needDate&&!rfDate)){card.classList.add("hidden");updateP3Empty();return;}
+  const wdMap={"週一":"（一）","週二":"（二）","週三":"（三）","週四":"（四）","週五":"（五）","週六":"（六）","週日":"（日）"};
+  const name=getField("rf-name")||"【姓名】";
+  const reason={review:"審閱期內退費",before:"課程開始前取消",early:"已開課退費",injury:"受傷／生病"}[rfCase];
+  let when="之後的課程不會再來上課";
+  if(needDate){
+    const remain=CL[cls].dates.filter(d=>mdGTE(d,rfDate)).length;
+    when="從 "+rfDate+(wdMap[cls.slice(0,2)]||"")+"起不會再來上課（剩 "+remain+" 堂）";
+  }
+  document.getElementById("n-rf-box").textContent="以下為退費的學生\n姓名："+name+"\n退費班級："+cls+"\n退費原因："+reason+"\n"+when;
+  const info=CLASS_INFO[cls]||{};
+  document.getElementById("p3-rf-coach").textContent=cls+"　教練："+(info.coach||"【教練】");
+  card.classList.remove("hidden");
+  resetBtn("n-rf-copy-btn");
+  updateP3Empty();
+}
+function goNotifyCoach(){
+  switchTab("p3",document.querySelector("#app .tab-btn[onclick*=\"'p3'\"]"));
+  window.scrollTo(0,0);
+}
 function buildRefund(){
+  buildRefundNotify();
   const box=document.getElementById("result-box"), info=document.getElementById("rf-info");
   const hint=m=>{box.innerHTML='<span style="color:#666">'+m+'</span>';resetBtn("copy-btn");};
   const paid=parseInt(document.getElementById("rf-paid").value,10);
@@ -1101,10 +1138,14 @@ function fallbackCopy(t,b){
 function getField(id){ const el=document.getElementById(id); return el?el.value.trim():""; }
 
 function showNotifyEmpty(){
-  document.getElementById("p3-empty").classList.remove("hidden");
   document.getElementById("p3-info-box").classList.add("hidden");
   document.getElementById("p3-coach-card").classList.add("hidden");
   document.getElementById("p3-result-card").classList.add("hidden");
+  updateP3Empty();
+}
+function updateP3Empty(){
+  const any=!document.getElementById("p3-result-card").classList.contains("hidden")||!document.getElementById("p3-refund-card").classList.contains("hidden");
+  document.getElementById("p3-empty").classList.toggle("hidden",any);
 }
 
 function buildNotify(){
